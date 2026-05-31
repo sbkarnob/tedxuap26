@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Volunteers — TEDxUAP Admin</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="../js/components.js"></script>
+</head>
+<body>
+<div class="admin-overlay" id="adminOverlay" onclick="closeAdminSidebar()"></div>
+<aside id="adminSidebar"></aside>
+<div class="admin-main">
+  <div id="adminTopbar"></div>
+  <div class="admin-content">
+    <div class="admin-table-wrap"><div style="overflow-x:auto"><table class="admin-table"><thead><tr><th style="width:56px">Img</th><th>Name</th><th>Role</th><th>Status</th><th style="width:200px">Actions</th></tr></thead><tbody id="tBody"><tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-faint)"><span class="spinner"></span></td></tr></tbody></table></div></div>
+  </div>
+</div>
+
+<div class="admin-modal-overlay" id="modal">
+  <div class="admin-modal">
+    <div class="admin-modal-header"><h3 id="modalTitle">Add Volunteer</h3><button class="admin-modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="admin-modal-body">
+      <form id="sForm"><input type="hidden" id="fId">
+        <div class="form-group"><label class="form-label">Image</label>
+          <div class="admin-image-upload" id="imgUp" onclick="document.getElementById('fImgFile').click()">
+            <div id="imgPh"><div style="font-size:1.8rem;margin-bottom:6px">📷</div><span style="color:var(--red);font-weight:600">Click to upload</span><br><span style="font-size:.72rem;color:var(--text-faint)">Max 2MB</span></div>
+            <img id="imgPrev" style="display:none" alt="Preview">
+          </div>
+          <input type="file" id="fImgFile" accept="image/*" style="display:none" onchange="handleImg(event)">
+          <input type="hidden" id="fImgUrl">
+        </div>
+        <div class="form-group"><label class="form-label">Name *</label><input type="text" id="fName" class="form-input" required></div>
+        <div class="form-group"><label class="form-label">Role *</label><input type="text" id="fRole" class="form-input" placeholder="e.g., Logistics Lead" required></div>
+        <div class="form-group"><label class="form-label">Order</label><input type="number" id="fOrder" class="form-input" value="0" min="0"></div>
+      </form>
+    </div>
+    <div class="admin-modal-footer"><button class="admin-btn-secondary" onclick="closeModal()">Cancel</button><button class="admin-btn-primary" id="saveBtn" onclick="saveItem()">Save</button></div>
+  </div>
+</div>
+
+<div class="admin-modal-overlay" id="delModal">
+  <div class="admin-modal" style="max-width:380px">
+    <div class="admin-modal-header"><h3>Delete</h3><button class="admin-modal-close" onclick="document.getElementById('delModal').classList.remove('show')">&times;</button></div>
+    <div class="admin-modal-body"><p style="color:var(--text-dim)">Are you sure?</p></div>
+    <div class="admin-modal-footer"><button class="admin-btn-secondary" onclick="document.getElementById('delModal').classList.remove('show')">Cancel</button><button class="admin-btn-primary" id="delBtn" style="background:linear-gradient(135deg,#991b1b,#dc2626);box-shadow:0 0 20px rgba(220,38,38,.2)">Delete</button></div>
+  </div>
+</div>
+
+<script>
+renderAdminSidebar('volunteers');renderAdminTopbar('Volunteers');
+const TABLE='volunteers';let imgFile=null,delId=null;
+(async function(){if(!await loadAdminUser())return;loadMsgBadge();load();})();
+
+async function load(){
+    try{const items=await window.db.getAll(TABLE);const tb=document.getElementById('tBody');
+    if(!items.length){tb.innerHTML='<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-faint)">No volunteers.</td></tr>';return;}
+    tb.innerHTML=items.map(s=>`<tr>
+        <td>${s.image?`<img src="${s.image}" class="admin-avatar">`:`<div style="width:38px;height:38px;border-radius:50%;background:rgba(137,0,0,.2);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:.8rem">${s.name[0]}</div>`}</td>
+        <td style="font-weight:600">${s.name}</td>
+        <td><span style="font-size:.78rem;color:var(--text-dim)">${s.role}</span></td>
+        <td><span class="admin-status ${s.is_active?'active':'inactive'}"><span class="admin-status-dot"></span>${s.is_active?'Active':'Hidden'}</span></td>
+        <td><div class="admin-actions">
+            <button class="admin-btn-secondary" onclick='edit(JSON.parse(decodeURIComponent("${encodeURIComponent(JSON.stringify(s))}")))'>Edit</button>
+            <button class="admin-btn-secondary danger" onclick="confirmDel('${s.id}')">Delete</button>
+        </div></td></tr>`).join('');
+    }catch(e){console.error(e);}
+}
+
+function openModal(d=null){
+    document.getElementById('sForm').reset();document.getElementById('fId').value='';document.getElementById('fImgUrl').value='';imgFile=null;
+    document.getElementById('imgPrev').style.display='none';document.getElementById('imgPh').style.display='block';document.getElementById('imgUp').classList.remove('has-image');
+    document.getElementById('modalTitle').textContent=d?'Edit Volunteer':'Add Volunteer';
+    if(d){document.getElementById('fId').value=d.id;document.getElementById('fName').value=d.name||'';document.getElementById('fRole').value=d.role||'';document.getElementById('fOrder').value=d.order_index||0;document.getElementById('fImgUrl').value=d.image||'';if(d.image){document.getElementById('imgPrev').src=d.image;document.getElementById('imgPrev').style.display='block';document.getElementById('imgPh').style.display='none';document.getElementById('imgUp').classList.add('has-image');}}
+    document.getElementById('modal').classList.add('show');
+}
+function closeModal(){document.getElementById('modal').classList.remove('show');}
+function edit(d){openModal(d);}
+function handleImg(e){const f=e.target.files[0];if(!f)return;if(!CONFIG.ALLOWED_IMAGE_TYPES.includes(f.type)||f.size>CONFIG.MAX_IMAGE_SIZE){adminToast('Invalid file','error');return;}imgFile=f;const r=new FileReader();r.onload=ev=>{document.getElementById('imgPrev').src=ev.target.result;document.getElementById('imgPrev').style.display='block';document.getElementById('imgPh').style.display='none';document.getElementById('imgUp').classList.add('has-image');};r.readAsDataURL(f);}
+
+async function saveItem(){
+    const btn=document.getElementById('saveBtn'),id=document.getElementById('fId').value;
+    const name=document.getElementById('fName').value.trim(),role=document.getElementById('fRole').value.trim();
+    if(!name||!role){adminToast('Fill required fields','error');return;}
+    btn.disabled=true;btn.innerHTML='<span class="spinner"></span>';
+    try{let imgUrl=document.getElementById('fImgUrl').value;if(imgFile) imgUrl=await window.db.uploadImage(imgFile,'volunteers');
+    const data={name,role,image:imgUrl,order_index:parseInt(document.getElementById('fOrder').value)||0,is_active:true};
+    if(id) await window.db.update(TABLE,id,data); else await window.db.create(TABLE,data);
+    adminToast(id?'Updated!':'Added!','success');closeModal();load();
+    }catch(e){adminToast(e.message,'error');}finally{btn.disabled=false;btn.textContent='Save';}
+}
+function confirmDel(id){delId=id;document.getElementById('delModal').classList.add('show');}
+document.getElementById('delBtn').addEventListener('click',async function(){if(!delId)return;this.disabled=true;this.innerHTML='<span class="spinner"></span>';try{await window.db.remove(TABLE,delId);adminToast('Deleted!','success');document.getElementById('delModal').classList.remove('show');load();}catch(e){adminToast(e.message,'error');}finally{delId=null;this.disabled=false;this.textContent='Delete';}});
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Schedule — TEDxUAP Admin</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="../js/components.js"></script>
+</head>
+<body>
+<div class="admin-overlay" id="adminOverlay" onclick="closeAdminSidebar()"></div>
+<aside id="adminSidebar"></aside>
+<div class="admin-main">
+  <div id="adminTopbar"></div>
+  <div class="admin-content">
+    <div class="admin-table-wrap"><div style="overflow-x:auto"><table class="admin-table"><thead><tr><th>Time</th><th>Title</th><th>Type</th><th>Session</th><th>Status</th><th style="width:180px">Actions</th></tr></thead><tbody id="tBody"><tr><td colspan="6" style="text-align:center;padding:40px;color:var(--text-faint)"><span class="spinner"></span></td></tr></tbody></table></div></div>
+  </div>
+</div>
+
+<div class="admin-modal-overlay" id="modal">
+  <div class="admin-modal">
+    <div class="admin-modal-header"><h3 id="modalTitle">Add Schedule Item</h3><button class="admin-modal-close" onclick="closeModal()">&times;</button></div>
+    <div class="admin-modal-body">
+      <form id="sForm"><input type="hidden" id="fId">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div class="form-group"><label class="form-label">Time *</label><input type="text" id="fTime" class="form-input" placeholder="09:00 AM" required></div>
+          <div class="form-group"><label class="form-label">Type</label><select id="fType" class="form-input"><option value="session">Session</option><option value="break">Break</option><option value="logistics">Logistics</option><option value="ceremony">Ceremony</option></select></div>
+        </div>
+        <div class="form-group"><label class="form-label">Session</label><select id="fSession" class="form-input"><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select></div>
+        <div class="form-group"><label class="form-label">Title *</label><input type="text" id="fTitle" class="form-input" required></div>
+        <div class="form-group"><label class="form-label">Description</label><textarea id="fDesc" class="form-input" style="min-height:60px"></textarea></div>
+        <div class="form-group"><label class="form-label">Order</label><input type="number" id="fOrder" class="form-input" value="0" min="0"></div>
+      </form>
+    </div>
+    <div class="admin-modal-footer"><button class="admin-btn-secondary" onclick="closeModal()">Cancel</button><button class="admin-btn-primary" id="saveBtn" onclick="saveItem()">Save</button></div>
+  </div>
+</div>
+
+<div class="admin-modal-overlay" id="delModal">
+  <div class="admin-modal" style="max-width:380px">
+    <div class="admin-modal-header"><h3>Delete</h3><button class="admin-modal-close" onclick="document.getElementById('delModal').classList.remove('show')">&times;</button></div>
+    <div class="admin-modal-body"><p style="color:var(--text-dim)">Are you sure?</p></div>
+    <div class="admin-modal-footer"><button class="admin-btn-secondary" onclick="document.getElementById('delModal').classList.remove('show')">Cancel</button><button class="admin-btn-primary" id="delBtn" style="background:linear-gradient(135deg,#991b1b,#dc2626);box-shadow:0 0 20px rgba(220,38,38,.2)">Delete</button></div>
+  </div>
+</div>
+
+<script>
+renderAdminSidebar('schedule');renderAdminTopbar('Schedule');
+const TABLE='event_schedule';let delId=null;
+(async function(){if(!await loadAdminUser())return;loadMsgBadge();load();})();
+
+async function load(){
+    try{const items=await window.db.getAll(TABLE);const tb=document.getElementById('tBody');
+    if(!items.length){tb.innerHTML='<tr><td colspan="6" style="text-align:center;padding:40px;color:var(--text-faint)">No schedule items.</td></tr>';return;}
+    tb.innerHTML=items.map(s=>`<tr>
+        <td style="font-weight:600;color:var(--red);font-size:.82rem">${s.time}</td>
+        <td style="font-weight:600">${s.title}</td>
+        <td><span style="font-size:.76rem;color:var(--text-dim);text-transform:capitalize">${s.type}</span></td>
+        <td><span style="font-size:.76rem;color:var(--text-dim);text-transform:capitalize">${s.session}</span></td>
+        <td><span class="admin-status ${s.is_active?'active':'inactive'}"><span class="admin-status-dot"></span>${s.is_active?'Active':'Hidden'}</span></td>
+        <td><div class="admin-actions">
+            <button class="admin-btn-secondary" onclick='edit(JSON.parse(decodeURIComponent("${encodeURIComponent(JSON.stringify(s))}")))'>Edit</button>
+            <button class="admin-btn-secondary danger" onclick="confirmDel('${s.id}')">Delete</button>
+        </div></td></tr>`).join('');
+    }catch(e){console.error(e);}
+}
+
+function openModal(d=null){
+    document.getElementById('sForm').reset();document.getElementById('fId').value='';
+    document.getElementById('modalTitle').textContent=d?'Edit Item':'Add Schedule Item';
+    if(d){document.getElementById('fId').value=d.id;document.getElementById('fTime').value=d.time||'';document.getElementById('fType').value=d.type||'session';document.getElementById('fSession').value=d.session||'morning';document.getElementById('fTitle').value=d.title||'';document.getElementById('fDesc').value=d.description||'';document.getElementById('fOrder').value=d.order_index||0;}
+    document.getElementById('modal').classList.add('show');
+}
+function closeModal(){document.getElementById('modal').classList.remove('show');}
+function edit(d){openModal(d);}
+
+async function saveItem(){
+    const btn=document.getElementById('saveBtn'),id=document.getElementById('fId').value;
+    const time=document.getElementById('fTime').value.trim(),title=document.getElementById('fTitle').value.trim();
+    if(!time||!title){adminToast('Fill required fields','error');return;}
+    btn.disabled=true;btn.innerHTML='<span class="spinner"></span>';
+    try{const data={time,title,type:document.getElementById('fType').value,session:document.getElementById('fSession').value,description:document.getElementById('fDesc').value.trim(),order_index:parseInt(document.getElementById('fOrder').value)||0,is_active:true};
+    if(id) await window.db.update(TABLE,id,data); else await window.db.create(TABLE,data);
+    adminToast(id?'Updated!':'Added!','success');closeModal();load();
+    }catch(e){adminToast(e.message,'error');}finally{btn.disabled=false;btn.textContent='Save';}
+}
+function confirmDel(id){delId=id;document.getElementById('delModal').classList.add('show');}
+document.getElementById('delBtn').addEventListener('click',async function(){if(!delId)return;this.disabled=true;this.innerHTML='<span class="spinner"></span>';try{await window.db.remove(TABLE,delId);adminToast('Deleted!','success');document.getElementById('delModal').classList.remove('show');load();}catch(e){adminToast(e.message,'error');}finally{delId=null;this.disabled=false;this.textContent='Delete';}});
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Settings — TEDxUAP Admin</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="../js/components.js"></script>
+</head>
+<body>
+<div class="admin-overlay" id="adminOverlay" onclick="closeAdminSidebar()"></div>
+<aside id="adminSidebar"></aside>
+<div class="admin-main">
+  <div id="adminTopbar"></div>
+  <div class="admin-content">
+    <div class="detail-card" style="max-width:500px">
+      <h3 style="font-size:1rem;font-weight:700;margin-bottom:6px">Profile Settings</h3>
+      <p style="font-size:.82rem;color:var(--text-dim);margin-bottom:24px">Update your admin display name.</p>
+      <form id="profileForm">
+        <div class="form-group"><label class="form-label">Display Name</label><input type="text" id="fName" class="form-input" required></div>
+        <button type="submit" class="admin-btn-primary" id="pBtn">Update Profile</button>
+      </form>
+    </div>
+    <div class="detail-card" style="max-width:500px;margin-top:20px">
+      <h3 style="font-size:1rem;font-weight:700;margin-bottom:6px">Configuration</h3>
+      <p style="font-size:.82rem;color:var(--text-dim);margin-bottom:20px">Current config status. Edit <code style="background:rgba(255,255,255,.06);padding:2px 8px;border-radius:4px;font-size:.76rem">js/config.js</code> to update.</p>
+      <div style="display:grid;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05)">
+          <span style="font-size:.82rem;color:var(--text-dim)">Supabase</span>
+          <span class="admin-status ${CONFIG.SUPABASE_URL.indexOf('PASTE')===-1?'active':'inactive'}"><span class="admin-status-dot"></span>${CONFIG.SUPABASE_URL.indexOf('PASTE')===-1?'Connected':'Not Set'}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05)">
+          <span style="font-size:.82rem;color:var(--text-dim)">EmailJS</span>
+          <span class="admin-status ${CONFIG.EMAILJS_SERVICE_ID.indexOf('PASTE')===-1?'active':'inactive'}"><span class="admin-status-dot"></span>${CONFIG.EMAILJS_SERVICE_ID.indexOf('PASTE')===-1?'Connected':'Not Set'}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0">
+          <span style="font-size:.82rem;color:var(--text-dim)">Admin Email</span>
+          <span style="font-size:.82rem;color:var(--text)">${CONFIG.ADMIN_EMAIL}</span>
+        </div>
+      </div>
+    </div>
+    <div class="detail-card" style="max-width:500px;margin-top:20px;border-color:rgba(239,68,68,.2)">
+      <h3 style="font-size:1rem;font-weight:700;margin-bottom:6px;color:#fca5a5">Danger Zone</h3>
+      <p style="font-size:.82rem;color:var(--text-dim);margin-bottom:16px">Sign out of the admin panel.</p>
+      <button class="admin-btn-signout" onclick="adminSignOut()" style="border-color:rgba(239,68,68,.3);color:#fca5a5">Sign Out</button>
+    </div>
+  </div>
+</div>
+
+<script>
+renderAdminSidebar('dashboard');renderAdminTopbar('Settings');
+(async function(){
+    const ok=await loadAdminUser();if(!ok)return;loadMsgBadge();
+    try{const p=await window.db.getAdminProfile();if(p) document.getElementById('fName').value=p.full_name||'';}catch(e){}
+})();
+
+document.getElementById('profileForm').addEventListener('submit',async function(e){
+    e.preventDefault();const btn=document.getElementById('pBtn');
+    btn.disabled=true;btn.innerHTML='<span class="spinner"></span>';
+    try{await window.db.createAdminProfile(document.getElementById('fName').value.trim());
+    adminToast('Profile updated!','success');
+    const n=document.getElementById('fName').value.trim();
+    document.getElementById('adminName').textContent=n;
+    document.getElementById('adminAvatar').textContent=n[0].toUpperCase();
+    }catch(e){adminToast(e.message,'error');}
+    finally{btn.disabled=false;btn.textContent='Update Profile';}
+});
+</script>
+</body>
+</html>
